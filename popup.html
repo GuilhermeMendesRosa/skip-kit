@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <title>SkipKit</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <header>
+      <img src="icons/128.png" width="40" height="40" alt="">
+      <h1>SkipKit</h1>
+    </header>
+    <form>
+      <label for="prompt">Prompt do resumo</label>
+      <textarea id="prompt" rows="6" maxlength="500" aria-describedby="hint"></textarea>
+      <p id="hint">É a pergunta enviada ao YouTube sobre cada vídeo.</p>
+      <footer>
+        <button type="button" id="reset">Restaurar padrão</button>
+        <button type="submit">Salvar</button>
+      </footer>
+      <p id="status" role="status"></p>
+    </form>
+    <script src="default-prompt.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

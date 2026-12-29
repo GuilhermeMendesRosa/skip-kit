@@ -1,5 +1,4 @@
 (() => {
-  const PROMPT = 'Resuma o vídeo em uma única frase curta, sem timestamps';
   const HOVER_MS = 600;
   const CACHE_KEY = 'skip-kit';
   const CACHE_MAX = 500;
@@ -53,7 +52,7 @@
     return found;
   }
 
-  async function fetchSummary(videoId) {
+  async function fetchSummary(videoId, prompt) {
     const res = await fetch('/youtubei/v1/get_panel', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(await authHeaders()) },
@@ -64,7 +63,7 @@
           inputComposerFormData: {
             clientMessageId: `youchat-${Date.now()}`,
             playerOffsetMs: '0',
-            userInputText: PROMPT,
+            userInputText: prompt,
           },
         },
       }),
@@ -74,7 +73,11 @@
     const text = items.find((i) => i.text?.content)?.text.content;
     // Erros também voltam com HTTP 200; só respostas de verdade trazem chips de sugestão.
     if (!text || !items.some((i) => i.chipsData)) throw new Error('Resumo indisponível para este vídeo');
-    return text.replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+    return text
+      .replace(/\s*\(\d+:\d\d[\d:,\s–-]*\)/g, '') // timestamps: "(0:15-0:23, 3:31)"
+      .replace(/[*\\]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   // --- cache ---
@@ -84,23 +87,39 @@
   } catch {}
   const pending = new Map();
 
-  function summarize(videoId) {
-    if (cache.has(videoId)) return Promise.resolve(cache.get(videoId));
-    if (!pending.has(videoId)) {
+  // O bridge.js publica aqui o prompt configurado. A chave inclui o prompt: mudou o prompt, resume de novo.
+  const currentPrompt = () => document.documentElement.dataset.skipKitPrompt;
+  const cacheKey = (videoId, prompt) => `${videoId} ${prompt}`;
+
+  // Um pedido por vez: em paralelo, o YouTube responde "Não posso ajudar você com isso" para parte deles.
+  let queue = Promise.resolve();
+  function enqueue(videoId, prompt) {
+    const request = queue.then(() => {
+      if (current !== videoId) throw new Error('O mouse já saiu deste vídeo');
+      return fetchSummary(videoId, prompt);
+    });
+    queue = request.catch(() => {});
+    return request;
+  }
+
+  function summarize(videoId, prompt) {
+    const key = cacheKey(videoId, prompt);
+    if (cache.has(key)) return Promise.resolve(cache.get(key));
+    if (!pending.has(key)) {
       pending.set(
-        videoId,
-        fetchSummary(videoId)
+        key,
+        enqueue(videoId, prompt)
           .then((text) => {
-            cache.set(videoId, text);
+            cache.set(key, text);
             try {
               localStorage.setItem(CACHE_KEY, JSON.stringify([...cache].slice(-CACHE_MAX)));
             } catch {}
             return text;
           })
-          .finally(() => pending.delete(videoId)),
+          .finally(() => pending.delete(key)),
       );
     }
-    return pending.get(videoId);
+    return pending.get(key);
   }
 
   // --- tooltip ---
@@ -143,8 +162,9 @@
     current = videoId;
     const rect = link.getBoundingClientRect();
     timer = setTimeout(async () => {
-      if (!cache.has(videoId)) show('Resumindo…', rect);
-      const text = await summarize(videoId).catch((e) => e.message);
+      const prompt = currentPrompt();
+      if (!cache.has(cacheKey(videoId, prompt))) show('Resumindo…', rect);
+      const text = await summarize(videoId, prompt).catch((e) => e.message);
       if (current === videoId) show(text, rect);
     }, HOVER_MS);
   });
