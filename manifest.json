@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "SkipKit",
+  "version": "0.1.0",
+  "description": "Poupe tempo no YouTube: passe o mouse na thumbnail, leia o vídeo em uma linha e decida se vale assistir.",
+  "minimum_chrome_version": "111",
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["content.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ]
+}
